@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Graftmotion | Admin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: { colors: { gold: { 500: '#EAB308' } } }
+            }
+        }
+    </script>
+    <style>body { background-color: #050505; color: white; }</style>
+</head>
+<body class="p-6 md:p-12">
+
+    <!-- Auth Container -->
+    <div id="auth-container" class="max-w-md mx-auto mt-20 p-8 border border-white/10 rounded-xl bg-white/5">
+        <h1 class="text-2xl font-bold mb-6 text-center text-gold-500">Admin Login</h1>
+        <form id="login-form" class="space-y-4">
+            <input type="email" id="email" placeholder="Email" class="w-full p-3 bg-black border border-white/20 rounded focus:border-gold-500 focus:outline-none" required>
+            <input type="password" id="password" placeholder="Password" class="w-full p-3 bg-black border border-white/20 rounded focus:border-gold-500 focus:outline-none" required>
+            <button type="submit" class="w-full bg-gold-500 text-black font-bold p-3 rounded hover:bg-white transition">Login</button>
+        </form>
+        <p id="login-error" class="text-red-500 text-sm mt-4 text-center hidden"></p>
+    </div>
+
+    <!-- Dashboard Container (Hidden by default) -->
+    <div id="dashboard" class="hidden max-w-6xl mx-auto">
+        <div class="flex justify-between items-center mb-12">
+            <h1 class="text-3xl font-bold">Project <span class="text-gold-500">Manager</span></h1>
+            <button id="logout-btn" class="text-gray-400 hover:text-white underline">Logout</button>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-12">
+            
+            <!-- Upload Form -->
+            <div class="bg-white/5 border border-white/10 p-8 rounded-xl h-fit">
+                <h2 class="text-xl font-bold mb-6 flex items-center"><i class="fas fa-plus-circle text-gold-500 mr-3"></i> Add New Work</h2>
+                
+                <form id="upload-form" class="space-y-6">
+                    <div>
+                        <label class="block text-gray-400 text-sm mb-2">Project Title</label>
+                        <input type="text" id="p-title" class="w-full p-3 bg-black border border-white/20 rounded" required>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-gray-400 text-sm mb-2">Description / Category</label>
+                        <input type="text" id="p-desc" placeholder="e.g. Music Video" class="w-full p-3 bg-black border border-white/20 rounded">
+                    </div>
+
+                    <!-- Type Selector -->
+                    <div class="flex gap-4 mb-4">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="type" value="youtube" checked class="text-gold-500 focus:ring-gold-500">
+                            <span>YouTube Link</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="radio" name="type" value="file" class="text-gold-500 focus:ring-gold-500">
+                            <span>Upload Video File</span>
+                        </label>
+                    </div>
+
+                    <!-- YouTube Input -->
+                    <div id="youtube-input-group">
+                        <label class="block text-gray-400 text-sm mb-2">YouTube URL</label>
+                        <input type="url" id="p-url" placeholder="https://youtube.com/..." class="w-full p-3 bg-black border border-white/20 rounded">
+                    </div>
+
+                    <!-- File Input -->
+                    <div id="file-input-group" class="hidden">
+                        <label class="block text-gray-400 text-sm mb-2">Video File</label>
+                        <input type="file" id="p-file" accept="video/*" class="w-full p-3 bg-black border border-white/20 rounded text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:bg-gold-500 file:text-black hover:file:bg-white">
+                        <p id="upload-progress" class="text-xs text-gold-500 mt-2 hidden">Uploading... 0%</p>
+                    </div>
+
+                    <button type="submit" class="w-full bg-gold-500 text-black font-bold p-4 rounded hover:bg-white transition flex justify-center items-center gap-2">
+                        <span id="btn-text">Publish Project</span>
+                        <i id="btn-spinner" class="fas fa-circle-notch fa-spin hidden"></i>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Project List -->
+            <div>
+                <h2 class="text-xl font-bold mb-6 flex items-center"><i class="fas fa-list text-gold-500 mr-3"></i> Current Projects</h2>
+                <div id="admin-list" class="space-y-4 max-h-[600px] overflow-y-auto pr-2">
+                    <!-- Items injected here -->
+                    <div class="text-gray-500">Loading...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- FIREBASE LOGIC -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, query, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getStorage, ref, uploadBytesResumable, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
+
+        // --- PASTE YOUR FIREBASE CONFIG HERE ---
+        const firebaseConfig = {   apiKey: "AIzaSyDqNNrcbN4CVEVe0QXLNzjPAzcsE4g2_GQ",   authDomain: "graftmotion-25097.firebaseapp.com",   projectId: "graftmotion-25097",   storageBucket: "graftmotion-25097.firebasestorage.app",   messagingSenderId: "690371173072",   appId: "1:690371173072:web:e517b8e4af3f56ddbfdcd5",   measurementId: "G-87XPPBH2HB" };
+        // ---------------------------------------
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const storage = getStorage(app);
+
+        // DOM Elements
+        const authContainer = document.getElementById('auth-container');
+        const dashboard = document.getElementById('dashboard');
+        const loginForm = document.getElementById('login-form');
+        const uploadForm = document.getElementById('upload-form');
+        const radioBtns = document.getElementsByName('type');
+
+        // Toggle Upload Inputs
+        radioBtns.forEach(radio => {
+            radio.addEventListener('change', (e) => {
+                if(e.target.value === 'youtube') {
+                    document.getElementById('youtube-input-group').classList.remove('hidden');
+                    document.getElementById('file-input-group').classList.add('hidden');
+                } else {
+                    document.getElementById('youtube-input-group').classList.add('hidden');
+                    document.getElementById('file-input-group').classList.remove('hidden');
+                }
+            });
+        });
+
+        // Auth State Listener
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                authContainer.classList.add('hidden');
+                dashboard.classList.remove('hidden');
+                loadAdminProjects();
+            } else {
+                authContainer.classList.remove('hidden');
+                dashboard.classList.add('hidden');
+            }
+        });
+
+        // Login
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            try {
+                await signInWithEmailAndPassword(auth, email, password);
+            } catch (error) {
+                const errBox = document.getElementById('login-error');
+                errBox.textContent = "Error: " + error.message;
+                errBox.classList.remove('hidden');
+            }
+        });
+
+        // Logout
+        document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+
+        // Upload Logic
+        uploadForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const type = document.querySelector('input[name="type"]:checked').value;
+            const title = document.getElementById('p-title').value;
+            const desc = document.getElementById('p-desc').value;
+            const btnText = document.getElementById('btn-text');
+            const spinner = document.getElementById('btn-spinner');
+            
+            btnText.textContent = "Processing...";
+            spinner.classList.remove('hidden');
+
+            try {
+                let finalUrl = '';
+
+                if (type === 'file') {
+                    const file = document.getElementById('p-file').files[0];
+                    if (!file) throw new Error("No file selected");
+                    
+                    const progressP = document.getElementById('upload-progress');
+                    progressP.classList.remove('hidden');
+
+                    const storageRef = ref(storage, 'videos/' + Date.now() + '_' + file.name);
+                    const uploadTask = uploadBytesResumable(storageRef, file);
+
+                    await new Promise((resolve, reject) => {
+                        uploadTask.on('state_changed', 
+                            (snapshot) => {
+                                const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
+                                progressP.textContent = `Uploading... ${Math.round(progress)}%`;
+                            },
+                            (error) => reject(error),
+                            () => resolve()
+                        );
+                    });
+                    
+                    finalUrl = await getDownloadURL(uploadTask.snapshot.ref);
+                } else {
+                    finalUrl = document.getElementById('p-url').value;
+                }
+
+                // Save to Firestore
+                await addDoc(collection(db, "projects"), {
+                    title: title,
+                    description: desc,
+                    type: type, // 'youtube' or 'video'
+                    url: finalUrl,
+                    createdAt: serverTimestamp()
+                });
+
+                alert("Project added successfully!");
+                uploadForm.reset();
+                loadAdminProjects();
+
+            } catch (error) {
+                console.error(error);
+                alert("Error: " + error.message);
+            } finally {
+                btnText.textContent = "Publish Project";
+                spinner.classList.add('hidden');
+                document.getElementById('upload-progress').classList.add('hidden');
+            }
+        });
+
+        // Load Admin List
+        async function loadAdminProjects() {
+            const list = document.getElementById('admin-list');
+            list.innerHTML = 'Loading...';
+            
+            const q = query(collection(db, "projects"), orderBy("createdAt", "desc"));
+            const snapshot = await getDocs(q);
+            
+            list.innerHTML = '';
+            snapshot.forEach(doc => {
+                const data = doc.data();
+                const item = document.createElement('div');
+                item.className = 'flex justify-between items-center p-4 border border-white/10 bg-black rounded group';
+                item.innerHTML = `
+                    <div>
+                        <div class="font-bold text-white">${data.title}</div>
+                        <div class="text-xs text-gray-500">${data.type}</div>
+                    </div>
+                    <button class="text-red-500 hover:text-red-400 p-2" onclick="deleteProject('${doc.id}')">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        window.deleteProject = async (id) => {
+            if(confirm('Are you sure you want to delete this project?')) {
+                await deleteDoc(doc(db, "projects", id));
+                loadAdminProjects();
+            }
+        }
+    </script>
+</body>
+</html>
+
